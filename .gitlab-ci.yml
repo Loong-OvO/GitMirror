@@ -43,7 +43,10 @@ mirror:
     GM_ONLY: '$[[ inputs.mirror ]]'
   script:
     - test ! -S /var/run/docker.sock
+    - mkdir -p reports
+    - printf '%s\n' "$CI_JOB_ID" > reports/job-id
     - git fetch --quiet --no-tags --depth=1 origin refs/heads/instance
+    - export GITMIRROR_CONFIG_SHA="$(git rev-parse FETCH_HEAD)"
     - git show FETCH_HEAD:mirrors.toml > mirrors.toml
     - python -m gitmirror "$GM_MODE" --only="$GM_ONLY"
   artifacts:
@@ -53,3 +56,18 @@ mirror:
     paths: [reports/]
     reports:
       junit: reports/junit.xml
+
+wiki:
+  stage: deploy
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "push" && $CI_PROJECT_VISIBILITY == "private"'
+      when: always
+  dependencies: [mirror]
+  resource_group: gitmirror-wiki
+  environment:
+    name: gitmirror/wiki
+    action: access
+  allow_failure: true
+  timeout: 5m
+  script:
+    - python -m gitmirror.wiki

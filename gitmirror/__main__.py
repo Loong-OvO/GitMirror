@@ -2,6 +2,8 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
+import re
 from pathlib import Path
 import sys
 from xml.etree import ElementTree as ET
@@ -25,6 +27,18 @@ def one(item, mode):
         return dict(status="failed", error="internal error: " + type(exc).__name__)
 
 
+def catalog(path, items):
+    """Include unselected mirrors, never endpoints or credentials. Anchors are optional."""
+    try:
+        lines = [i for i, text in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+                 if re.fullmatch(r"\s*\[\[\s*mirror\s*\]\]\s*(?:#.*)?", text)]
+    except (OSError, UnicodeError):
+        lines = []
+    return {name: dict(status=one(item, "validate")["status"],
+                       line=lines[i] if len(lines) == len(items) else None)
+            for i, (name, item) in enumerate(items.items())}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="One-way Git mirror; default is dry-run")
     parser.add_argument("mode", nargs="?", choices=("validate", "dry-run", "sync"), default="dry-run")
@@ -32,8 +46,10 @@ def main(argv=None):
     parser.add_argument("--only", default="", help="one mirror name; default: all")
     parser.add_argument("--reports", type=Path, default=Path("reports"))
     args = parser.parse_args(argv)
+    configs = {}
     try:
         items = load(args.config)
+        configs = catalog(args.config, items)
         if args.only:
             if args.only not in items:
                 raise Problem("unknown mirror selection")
@@ -60,7 +76,8 @@ def main(argv=None):
         (details / (name + ".json")).write_text(json.dumps(result, indent=2) + "\n")
     failures = sum(r["status"] in BAD for r in results)
     summary = dict(time=datetime.now(timezone.utc).isoformat(), mode=args.mode,
-                   total=len(results), failures=failures, results=results)
+                   total=len(results), failures=failures, results=results, catalog=configs,
+                   config_sha=os.getenv("GITMIRROR_CONFIG_SHA", ""))
     (args.reports / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     suite.set("failures", str(failures))
     ET.ElementTree(suite).write(args.reports / "junit.xml", encoding="utf-8", xml_declaration=True)

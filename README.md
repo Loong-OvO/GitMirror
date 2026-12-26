@@ -90,6 +90,31 @@ deletions are retained. No force, prune or ref deletion. State is checked again 
 an atomic push and read back afterwards. Other mirrors run even after a conflict.
 A single resource group serializes jobs. Independent writers are unsupported.
 
+## Optional private Wiki dashboard
+
+Enable the controller Wiki **for project members only**. Start with an empty Wiki or
+one without a home page. Protect the default and configuration branches (maintainers
+only). Create an expiring **controller project access token**, Developer role with
+only `write_repository`. This is Git write access, not a Wiki-only permission.
+Save it as `GITMIRROR_WIKI_TOKEN`, protected, masked and hidden, expansion off,
+environment scope **`gitmirror/wiki`**. Do not put it in TOML, grant API scope or
+reuse an archive credential. Keep untrusted users off protected refs and runners.
+
+Run a pipeline on the protected default branch. **Plan → Wiki → home** shows the
+configuration snapshot, last real sync per repository, six recent runs, and links
+to configuration lines, jobs, schedules and manual runs. The separate `wiki` job
+runs after the mirror job, even on failure. Validate and dry-run can refresh the
+Wiki but never write to an archive. Push-only tests do not publish. Without the
+variable, publication is skipped. The generated page uses Chinese and UTC+8.
+
+The publisher shallow-fetches the Wiki via Git, updates `home.md` and `.gitmirror.json`
+without checking files out, then verifies the remote tip. Other pages are preserved.
+Do not edit either generated file. Review manual changes or conflicting pushes before
+retrying; never force. Wiki history retains summaries (including mirror names) after
+job artifacts expire. A publication failure is a separate pipeline warning; runner
+outages can leave stale data. Check timestamps and Jobs. To disable, remove the
+variable and revoke its token; the last snapshot remains until removed separately.
+
 ## Operate
 
 - See **Build → Jobs**, the **Tests** tab, `reports/summary.json` and
