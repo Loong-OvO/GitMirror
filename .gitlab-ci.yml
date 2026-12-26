@@ -1,0 +1,55 @@
+spec:
+  inputs:
+    mode:
+      type: string
+      description: "Validate settings, preview changes or apply a safe one-way sync."
+      options: [validate, dry-run, sync]
+      default: dry-run
+    mirror:
+      type: string
+      description: "One mirror name; leave blank to select all."
+      default: ''
+      regex: '^([a-z0-9][a-z0-9_-]{0,62})?$'
+---
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH || $CI_COMMIT_REF_PROTECTED != "true"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
+
+default:
+  image: python:3.12-bookworm@sha256:80f5d259a5969c86f6c92145d572de4a68c68e0edd28d4367dec0fb411b42af3
+  interruptible: false
+
+variables:
+  GIT_STRATEGY: clone
+  GIT_DEPTH: '1'
+  GIT_SUBMODULE_STRATEGY: none
+  PYTHONDONTWRITEBYTECODE: '1'
+
+self-test:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+  script:
+    - python -m unittest discover -s tests -v
+
+mirror:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "push"'
+  resource_group: gitmirror
+  timeout: 30m
+  variables:
+    GM_MODE: '$[[ inputs.mode ]]'
+    GM_ONLY: '$[[ inputs.mirror ]]'
+  script:
+    - test ! -S /var/run/docker.sock
+    - git fetch --quiet --no-tags --depth=1 origin refs/heads/instance
+    - git show FETCH_HEAD:mirrors.toml > mirrors.toml
+    - python -m gitmirror "$GM_MODE" --only="$GM_ONLY"
+  artifacts:
+    when: always
+    expire_in: 7 days
+    access: maintainer
+    paths: [reports/]
+    reports:
+      junit: reports/junit.xml

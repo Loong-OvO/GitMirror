@@ -1,0 +1,23 @@
+# Copy to mirrors.toml in a separate, protected branch named instance.
+[[mirror]]
+name = "demo"
+source = "https://github.com/octocat/Hello-World.git"
+target = "https://gitlab.example.org/archives/hello-world.git"
+# target_token_env defaults to CI_JOB_TOKEN on the same GitLab origin.
+# Outside CI use a protected, repository-scoped variable instead:
+# target_token_env = "GM_DEMO_WRITE"
+enabled = false
+branches = true
+tags = true
+retries = 2
+timeout = 180
+
+# Private source example (the values below are variable NAMES, not secrets):
+# [[mirror]]
+# name = "internal"
+# source = "https://forge.example.org/team/repo.git"
+# source_token_env = "GM_INTERNAL_READ"
+# source_user = "oauth2"
+# target = "https://gitlab.example.org/archives/internal.git"
+# target_token_env = "GM_INTERNAL_WRITE"
+# target_user = "oauth2"
